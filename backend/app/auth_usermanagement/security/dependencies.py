@@ -17,6 +17,9 @@ from ..models.membership import Membership
 from ..models.space import Space
 from ..models.user import User
 
+# Sentinel UUID for the platform scope (no real tenant)
+PLATFORM_SCOPE_ID = UUID("00000000-0000-0000-0000-000000000000")
+
 
 # OAuth2 bearer token scheme (extracts token from Authorization header)
 # auto_error=False lets optional auth dependencies handle missing headers safely.
@@ -97,6 +100,27 @@ _ACCOUNT_SPACE_INHERITANCE: dict[str, str] = {
     "account_owner": "space_admin",
     "account_admin": "space_member",
 }
+
+# Impersonation: platform role → downstream role per scope type
+_PLATFORM_DOWNSTREAM_ROLES: dict[str, dict[str, str]] = {
+    "platform_admin": {"account": "account_owner", "space": "space_admin"},
+    "platform_service": {"account": "account_member", "space": "space_member"},
+}
+
+
+async def get_platform_role_names(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[str]:
+    """
+    Dependency that returns the caller's active platform role names.
+
+    Super-admins (is_platform_admin boolean) are treated as platform_admin
+    so they satisfy every ensure_platform_role check.
+    """
+    if current_user.is_platform_admin:
+        return ["platform_admin"]
+    return await _get_platform_roles(db, current_user)
 
 
 # ── get_scope_context (v3.0) ─────────────────────────────────────
@@ -184,10 +208,10 @@ def _parse_scope_headers(request: Request) -> tuple[str, UUID]:
             detail="Scope headers required: X-Scope-Type + X-Scope-ID, or X-Tenant-ID",
         )
 
-    if scope_type not in ("account", "space"):
+    if scope_type not in ("account", "space", "platform"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid X-Scope-Type: '{scope_type}'. Must be 'account' or 'space'.",
+            detail=f"Invalid X-Scope-Type: '{scope_type}'. Must be 'account', 'space', or 'platform'.",
         )
 
     try:
@@ -201,6 +225,35 @@ def _parse_scope_headers(request: Request) -> tuple[str, UUID]:
     return scope_type, scope_id
 
 
+async def _get_platform_roles(
+    db: AsyncSession,
+    current_user: User,
+) -> list[str]:
+    """Return the user's active platform-scope role names."""
+    result = await db.execute(
+        select(Membership).where(
+            Membership.user_id == current_user.id,
+            Membership.scope_type == "platform",
+            Membership.scope_id == PLATFORM_SCOPE_ID,
+            Membership.status == "active",
+        )
+    )
+    return [m.role_name for m in result.scalars().all()]
+
+
+def _impersonate_downstream(platform_roles: list[str], scope_type: str) -> list[str]:
+    """
+    Map platform roles to their downstream equivalents for the given scope type.
+    platform_viewer gets no impersonation and is not in _PLATFORM_DOWNSTREAM_ROLES.
+    """
+    downstream: list[str] = []
+    for role in platform_roles:
+        mapped = _PLATFORM_DOWNSTREAM_ROLES.get(role, {}).get(scope_type)
+        if mapped:
+            downstream.append(mapped)
+    return downstream
+
+
 async def _resolve_active_roles(
     db: AsyncSession,
     current_user: User,
@@ -208,6 +261,14 @@ async def _resolve_active_roles(
     scope_id: UUID,
 ) -> list[str]:
     """Query memberships and resolve active role names for the requested scope."""
+    # Platform-scope request: return platform membership roles directly
+    if scope_type == "platform":
+        return await _get_platform_roles(db, current_user)
+
+    # Account/space request: check for platform-role impersonation first
+    platform_roles = await _get_platform_roles(db, current_user)
+    impersonated = _impersonate_downstream(platform_roles, scope_type)
+
     result = await db.execute(
         select(Membership).where(
             Membership.user_id == current_user.id,
@@ -218,14 +279,17 @@ async def _resolve_active_roles(
     )
     memberships = result.scalars().all()
 
-    active_roles: list[str] = []
+    active_roles: list[str] = impersonated
     for m in memberships:
-        active_roles.append(m.role_name)
+        if m.role_name not in active_roles:
+            active_roles.append(m.role_name)
 
     # Space-scope inheritance from parent account
     if scope_type == "space":
         inherited = await _resolve_space_inheritance(db, current_user, scope_id)
-        active_roles.extend(inherited)
+        for r in inherited:
+            if r not in active_roles:
+                active_roles.append(r)
 
     return active_roles
 

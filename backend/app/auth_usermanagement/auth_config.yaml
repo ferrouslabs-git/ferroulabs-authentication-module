@@ -20,6 +20,23 @@ roles:
         - accounts:manage
         - users:suspend
 
+    - name: platform_admin
+      display_name: "Platform Admin"
+      permissions:
+        - platform:configure
+        - accounts:manage
+        - users:suspend
+
+    - name: platform_service
+      display_name: "Platform Service"
+      permissions:
+        - accounts:manage
+
+    - name: platform_viewer
+      display_name: "Platform Viewer"
+      permissions:
+        - account:read
+
   account:
     - name: account_owner
       display_name: "Account Owner"

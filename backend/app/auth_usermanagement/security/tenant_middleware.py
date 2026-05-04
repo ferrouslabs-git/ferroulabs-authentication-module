@@ -93,10 +93,10 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
             )
 
         # Validate scope type
-        if scope_type not in ("account", "space"):
+        if scope_type not in ("account", "space", "platform"):
             return JSONResponse(
                 status_code=400,
-                content={"detail": f"Invalid X-Scope-Type: '{scope_type}'. Must be 'account' or 'space'."}
+                content={"detail": f"Invalid X-Scope-Type: '{scope_type}'. Must be 'account', 'space', or 'platform'."}
             )
 
         # Validate UUID format

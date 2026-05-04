@@ -153,7 +153,7 @@ def test_platform_user_listing_requires_platform_admin(monkeypatch):
                 headers=_auth_headers(),
             )
             assert response.status_code == 403
-            assert response.json()["detail"] == "Only platform administrators can view all users"
+            assert response.json()["detail"] == "Insufficient platform role to list users. Required: platform_viewer."
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(sync_engine)
@@ -229,7 +229,7 @@ def test_promote_super_admin_requires_platform_admin(monkeypatch):
                 headers=_auth_headers(),
             )
             assert response.status_code == 403
-            assert response.json()["detail"] == "Only platform administrators can promote user accounts"
+            assert response.json()["detail"] == "Insufficient platform role to promote users. Required: platform_admin."
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(sync_engine)
@@ -264,7 +264,7 @@ def test_suspend_requires_platform_admin(monkeypatch):
                 headers=_auth_headers(),
             )
             assert response.status_code == 403
-            assert response.json()["detail"] == "Only platform administrators can suspend user accounts"
+            assert response.json()["detail"] == "Insufficient platform role to suspend users. Required: platform_service."
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(sync_engine)
@@ -317,7 +317,7 @@ def test_unsuspend_requires_platform_admin(monkeypatch):
                 headers=_auth_headers(),
             )
             assert response.status_code == 403
-            assert response.json()["detail"] == "Only platform administrators can unsuspend user accounts"
+            assert response.json()["detail"] == "Insufficient platform role to unsuspend users. Required: platform_service."
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(sync_engine)

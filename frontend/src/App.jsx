@@ -1,5 +1,5 @@
-import { Link, Navigate, Route, Routes } from "react-router-dom";
-import { AUTH_CONFIG, useAuth } from "./auth_usermanagement";
+import { Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { AUTH_CONFIG, useAuth, AccountSettings } from "./auth_usermanagement";
 import { LoginPage } from "./mockapp/growthgorilla/pages/LoginPage";
 import { OnboardingPage } from "./mockapp/growthgorilla/pages/OnboardingPage";
 import { PurchasePage } from "./mockapp/growthgorilla/pages/PurchasePage";
@@ -23,7 +23,10 @@ function AppShell({ children }) {
           <Link style={styles.navLink} to="/wheel">Wheel</Link>
           <Link style={styles.navLink} to="/signup">Signup</Link>
           {isAuthenticated ? (
-            <button style={styles.signOutButton} onClick={logout}>Sign out</button>
+            <>
+              <Link style={styles.navLink} to="/account">Account</Link>
+              <button style={styles.signOutButton} onClick={logout}>Sign out</button>
+            </>
           ) : null}
         </nav>
       </header>
@@ -52,6 +55,23 @@ function HomeRoute() {
   return <FlowEntryPage />;
 }
 
+function AccountSettingsPage() {
+  const { isAuthenticated, logout } = useAuth();
+  const navigate = useNavigate();
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+  return (
+    <AccountSettings
+      onDeleted={async () => {
+        await logout();
+        navigate("/", { replace: true });
+      }}
+      onSaved={() => {}}
+    />
+  );
+}
+
 function App() {
   return (
     <AppShell>
@@ -66,6 +86,7 @@ function App() {
         <Route path="/purchase" element={<PurchasePage />} />
         <Route path="/onboarding" element={<OnboardingPage />} />
         <Route path="/dashboard" element={<Navigate to="/onboarding" replace />} />
+        <Route path="/account" element={<AccountSettingsPage />} />
         <Route path={AUTH_CONFIG.callbackPath} element={<CallbackPage />} />
         <Route path="*" element={<Navigate to="/splash/S1" replace />} />
       </Routes>

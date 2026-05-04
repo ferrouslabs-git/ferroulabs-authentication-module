@@ -36,6 +36,45 @@ def ensure_platform_admin(current_user: User, action: str) -> None:
         )
 
 
+# Ordered from most to least privileged
+_PLATFORM_ROLE_HIERARCHY: list[str] = [
+    "platform_admin",
+    "platform_service",
+    "platform_viewer",
+]
+
+
+def ensure_platform_role(
+    platform_roles: list[str],
+    minimum_role: str,
+    action: str,
+) -> None:
+    """
+    Enforce that the caller holds at least `minimum_role` in the platform hierarchy.
+
+    Args:
+        platform_roles: Active platform role names from ScopeContext.active_roles.
+        minimum_role:   Minimum required role (e.g. "platform_viewer").
+        action:         Human-readable action name for the error message.
+
+    Raises:
+        HTTPException 403 if no role in platform_roles meets the minimum threshold.
+    """
+    if minimum_role not in _PLATFORM_ROLE_HIERARCHY:
+        raise ValueError(f"Unknown platform role: {minimum_role}")
+
+    threshold = _PLATFORM_ROLE_HIERARCHY.index(minimum_role)
+    for role in platform_roles:
+        if role in _PLATFORM_ROLE_HIERARCHY:
+            if _PLATFORM_ROLE_HIERARCHY.index(role) <= threshold:
+                return  # caller's role is at or above the required level
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=f"Insufficient platform role to {action}. Required: {minimum_role}.",
+    )
+
+
 def ensure_not_self_target(target_user_id: UUID, current_user: User) -> None:
     if current_user.id == target_user_id:
         raise HTTPException(

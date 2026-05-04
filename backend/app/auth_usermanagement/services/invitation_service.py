@@ -16,6 +16,10 @@ from ..models.user import User
 from ..models.tenant import Tenant
 from .auth_config_loader import get_auth_config
 
+# Sentinel UUID for the platform scope used as tenant_id FK on platform invitations.
+# A matching row must exist in the tenants table (seeded by migration).
+PLATFORM_SCOPE_ID = UUID("00000000-0000-0000-0000-000000000000")
+
 
 # Legacy role → v3 role name mapping (used to derive target_role_name from
 # the legacy 'role' API field when callers haven't migrated yet).
@@ -87,6 +91,31 @@ async def create_invitation(
     await db.commit()
     await db.refresh(invitation, attribute_names=["tenant"])
     return invitation, raw_token
+
+
+async def create_platform_invitation(
+    db: AsyncSession,
+    email: str,
+    platform_role: str,
+    created_by: UUID,
+    expires_in_days: int = 2,
+) -> tuple["Invitation", str]:
+    """Create an invitation granting a platform-scoped role.
+
+    Uses the nil UUID as both tenant_id and target_scope_id. A platform
+    sentinel row with that UUID must exist in the tenants table.
+    """
+    return await create_invitation(
+        db=db,
+        tenant_id=PLATFORM_SCOPE_ID,
+        email=email,
+        role=platform_role,
+        created_by=created_by,
+        expires_in_days=expires_in_days,
+        target_scope_type="platform",
+        target_scope_id=PLATFORM_SCOPE_ID,
+        target_role_name=platform_role,
+    )
 
 
 async def get_invitation_by_token(db: AsyncSession, token: str) -> Invitation | None:

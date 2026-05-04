@@ -19,6 +19,7 @@ export { UserList } from "./components/UserList";
 export { SessionPanel } from "./components/SessionPanel";
 export { AcceptInvitation } from "./components/AcceptInvitation";
 export { ToastProvider } from "./components/Toast";
+export { AccountSettings } from "./components/AccountSettings";
 export { AdminDashboard } from "./pages";
 
 export * as authApi from "./services/authApi";

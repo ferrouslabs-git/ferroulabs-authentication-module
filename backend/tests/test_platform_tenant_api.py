@@ -144,7 +144,7 @@ def test_non_platform_admin_cannot_suspend_tenant(monkeypatch):
                 headers=_auth_headers(),
             )
             assert response.status_code == 403
-            assert response.json()["detail"] == "Only platform administrators can suspend tenant user accounts"
+            assert response.json()["detail"] == "Insufficient platform role to suspend tenants. Required: platform_service."
     finally:
         app.dependency_overrides.clear()
         Base.metadata.drop_all(sync_engine)

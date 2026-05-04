@@ -229,6 +229,62 @@ export async function getAccountSpaces(token, accountId) {
   return res.data;
 }
 
+// ── Account self-service endpoints ──────────────────────────────
+
+export async function getMyAuthType(token) {
+  const res = await api.get("/me/auth-type", { headers: authHeaders(token) });
+  return res.data; // { auth_type: "email"|"sso", provider: string|null, has_password: bool }
+}
+
+export async function updateMyProfile(token, { name }) {
+  const res = await api.patch("/me", { name }, { headers: authHeaders(token) });
+  return res.data;
+}
+
+export async function accountSetPassword(token, { currentPassword, newPassword }) {
+  const res = await api.post(
+    "/account/set-password",
+    { current_password: currentPassword, new_password: newPassword },
+    { headers: authHeaders(token) },
+  );
+  return res.data;
+}
+
+export async function accountDisconnectSso(token, { password }) {
+  const res = await api.post(
+    "/account/disconnect-sso",
+    { password },
+    { headers: authHeaders(token) },
+  );
+  return res.data;
+}
+
+export async function accountChangeEmail(token, { newEmail }) {
+  const res = await api.post(
+    "/account/change-email",
+    { new_email: newEmail },
+    { headers: authHeaders(token) },
+  );
+  return res.data;
+}
+
+export async function accountConfirmEmailChange(token, { confirmationCode }) {
+  const res = await api.post(
+    "/account/confirm-email-change",
+    { confirmation_code: confirmationCode },
+    { headers: authHeaders(token) },
+  );
+  return res.data;
+}
+
+export async function accountDelete(token, { password, hardDelete = false }) {
+  const res = await api.delete("/account", {
+    headers: authHeaders(token),
+    data: { password, hard_delete: hardDelete },
+  });
+  return res.data;
+}
+
 export async function inviteToSpace(token, spaceId, data, tenantId) {
   const res = await api.post(
     `/spaces/${spaceId}/invite`,

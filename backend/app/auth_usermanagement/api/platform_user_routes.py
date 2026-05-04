@@ -8,6 +8,7 @@ from ..database import get_db
 from ..models.user import User
 from ..schemas.user_management import PlatformUserResponse
 from ..security import get_current_user
+from ..security.dependencies import get_platform_role_names
 from ..services.audit_service import log_audit_event
 from ..services.user_service import (
     delete_user,
@@ -24,7 +25,7 @@ from ..services.cognito_admin_service import (
     admin_reset_user_password_async,
 )
 from ..services.user_management_service import list_platform_users
-from .route_helpers import build_user_status_response, ensure_not_self_target, ensure_platform_admin
+from .route_helpers import build_user_status_response, ensure_not_self_target, ensure_platform_role
 
 router = APIRouter()
 
@@ -33,14 +34,11 @@ router = APIRouter()
 async def get_platform_users(
     role: str | None = Query(None, description="Filter by role name (e.g. account_owner)"),
     current_user: User = Depends(get_current_user),
+    platform_roles: list[str] = Depends(get_platform_role_names),
     db: AsyncSession = Depends(get_db),
 ):
-    """List all users across the platform. Supports ?role= filter (platform admin only)."""
-    if not current_user.is_platform_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only platform administrators can view all users",
-        )
+    """List all users across the platform. Supports ?role= filter."""
+    ensure_platform_role(platform_roles, "platform_viewer", "list users")
     return await list_platform_users(db, role=role)
 
 
@@ -48,10 +46,11 @@ async def get_platform_users(
 async def get_platform_user_detail(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
+    platform_roles: list[str] = Depends(get_platform_role_names),
     db: AsyncSession = Depends(get_db),
 ):
-    """Get details for a single user including memberships (platform admin only)."""
-    ensure_platform_admin(current_user, "view user details for")
+    """Get details for a single user including memberships."""
+    ensure_platform_role(platform_roles, "platform_viewer", "view user details")
 
     user = await get_user_by_id(user_id, db)
     if not user:
@@ -87,10 +86,11 @@ async def get_platform_user_detail(
 async def suspend_user_account(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
+    platform_roles: list[str] = Depends(get_platform_role_names),
     db: AsyncSession = Depends(get_db),
 ):
-    """Suspend a user account (platform admin only)."""
-    ensure_platform_admin(current_user, "suspend")
+    """Suspend a user account."""
+    ensure_platform_role(platform_roles, "platform_service", "suspend users")
     ensure_not_self_target(user_id, current_user)
 
     try:
@@ -120,10 +120,11 @@ async def suspend_user_account(
 async def unsuspend_user_account(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
+    platform_roles: list[str] = Depends(get_platform_role_names),
     db: AsyncSession = Depends(get_db),
 ):
-    """Unsuspend a user account (platform admin only)."""
-    ensure_platform_admin(current_user, "unsuspend")
+    """Unsuspend a user account."""
+    ensure_platform_role(platform_roles, "platform_service", "unsuspend users")
 
     try:
         unsuspended_user = await unsuspend_user(user_id, db)
@@ -152,10 +153,11 @@ async def unsuspend_user_account(
 async def promote_platform_admin_account(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
+    platform_roles: list[str] = Depends(get_platform_role_names),
     db: AsyncSession = Depends(get_db),
 ):
-    """Grant platform admin access to another user (platform admin only)."""
-    ensure_platform_admin(current_user, "promote")
+    """Grant platform admin access to another user."""
+    ensure_platform_role(platform_roles, "platform_admin", "promote users")
 
     try:
         promoted_user = await promote_to_platform_admin(user_id, db)
@@ -184,10 +186,11 @@ async def promote_platform_admin_account(
 async def demote_platform_admin_account(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
+    platform_roles: list[str] = Depends(get_platform_role_names),
     db: AsyncSession = Depends(get_db),
 ):
-    """Remove platform admin access from another user (platform admin only)."""
-    ensure_platform_admin(current_user, "demote")
+    """Remove platform admin access from another user."""
+    ensure_platform_role(platform_roles, "platform_admin", "demote users")
     if current_user.id == user_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -224,14 +227,15 @@ async def demote_platform_admin_account(
 async def delete_platform_user(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
+    platform_roles: list[str] = Depends(get_platform_role_names),
     db: AsyncSession = Depends(get_db),
 ):
-    """Permanently delete a user from Cognito and the database (platform admin only).
+    """Permanently delete a user from Cognito and the database. Irreversible.
 
     Removes the user from Cognito, revokes all sessions, deletes memberships,
-    anonymizes invitations, and deletes the local User record. Irreversible.
+    anonymizes invitations, and deletes the local User record.
     """
-    ensure_platform_admin(current_user, "delete")
+    ensure_platform_role(platform_roles, "platform_admin", "delete users")
     ensure_not_self_target(user_id, current_user)
 
     try:
@@ -265,10 +269,11 @@ async def delete_platform_user(
 async def disable_cognito_user(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
+    platform_roles: list[str] = Depends(get_platform_role_names),
     db: AsyncSession = Depends(get_db),
 ):
-    """Disable a user in Cognito — blocks sign-in but preserves the account (platform admin only)."""
-    ensure_platform_admin(current_user, "disable Cognito account for")
+    """Disable a user in Cognito — blocks sign-in but preserves the account."""
+    ensure_platform_role(platform_roles, "platform_service", "disable Cognito accounts")
 
     user = await get_user_by_id(user_id, db)
     if not user:
@@ -293,10 +298,11 @@ async def disable_cognito_user(
 async def enable_cognito_user(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
+    platform_roles: list[str] = Depends(get_platform_role_names),
     db: AsyncSession = Depends(get_db),
 ):
-    """Re-enable a disabled Cognito user (platform admin only)."""
-    ensure_platform_admin(current_user, "enable Cognito account for")
+    """Re-enable a disabled Cognito user."""
+    ensure_platform_role(platform_roles, "platform_service", "enable Cognito accounts")
 
     user = await get_user_by_id(user_id, db)
     if not user:
@@ -321,10 +327,11 @@ async def enable_cognito_user(
 async def get_cognito_user_status(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
+    platform_roles: list[str] = Depends(get_platform_role_names),
     db: AsyncSession = Depends(get_db),
 ):
-    """Look up a user's status in Cognito (platform admin only)."""
-    ensure_platform_admin(current_user, "view Cognito status for")
+    """Look up a user's status in Cognito."""
+    ensure_platform_role(platform_roles, "platform_viewer", "view Cognito status")
 
     user = await get_user_by_id(user_id, db)
     if not user:
@@ -347,10 +354,11 @@ async def get_cognito_user_status(
 async def reset_cognito_user_password(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
+    platform_roles: list[str] = Depends(get_platform_role_names),
     db: AsyncSession = Depends(get_db),
 ):
-    """Force a password reset for a user — Cognito sends them a reset code (platform admin only)."""
-    ensure_platform_admin(current_user, "reset password for")
+    """Force a password reset for a user — Cognito sends them a reset code."""
+    ensure_platform_role(platform_roles, "platform_service", "reset user passwords")
 
     user = await get_user_by_id(user_id, db)
     if not user:
