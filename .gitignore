@@ -1,3 +1,6 @@
+# Root-level reference copy (not part of build — tracked in backend/app/auth_usermanagement)
+auth_usermanagement/
+
 # Python
 __pycache__/
 *.py[cod]
