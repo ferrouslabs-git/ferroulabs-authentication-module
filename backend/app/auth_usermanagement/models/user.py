@@ -26,6 +26,8 @@ class User(Base):
     cognito_sub = Column(String(255), unique=True, nullable=False, index=True)
     email = Column(String(255), unique=True, nullable=False, index=True)
     name = Column(String(255))
+    signup_module = Column(String(50), nullable=True, index=True)
+    language = Column(String(10), nullable=False, server_default="en-US", default="en-US")
     is_platform_admin = Column(Boolean, default=False)
     is_active = Column(Boolean, default=True, nullable=False)
     suspended_at = Column(DateTime, nullable=True)

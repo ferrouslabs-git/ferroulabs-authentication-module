@@ -49,6 +49,15 @@ from .session import (
     SessionRotateRequest,
     SessionResponse,
 )
+from .auth_type import AuthTypeResponse
+from .account import (
+    AccountActionResponse,
+    AccountChangeEmailRequest,
+    AccountConfirmEmailChangeRequest,
+    AccountDeleteRequest,
+    AccountDisconnectSsoRequest,
+    AccountSetPasswordRequest,
+)
 
 __all__ = [
     "TokenPayload",
@@ -75,4 +84,11 @@ __all__ = [
     "SessionRegisterRequest",
     "SessionRotateRequest",
     "SessionResponse",
+    "AuthTypeResponse",
+    "AccountActionResponse",
+    "AccountChangeEmailRequest",
+    "AccountConfirmEmailChangeRequest",
+    "AccountDeleteRequest",
+    "AccountDisconnectSsoRequest",
+    "AccountSetPasswordRequest",
 ]

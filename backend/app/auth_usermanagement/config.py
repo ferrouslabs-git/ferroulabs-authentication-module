@@ -25,7 +25,20 @@ class Settings(BaseSettings):
 
     # Frontend
     frontend_url: str = os.getenv("FRONTEND_URL", "http://localhost:5173")
-    cookie_secure: bool = os.getenv("COOKIE_SECURE", "true").lower() == "true"
+    # Cookie security:
+    # - In production (HTTPS), this MUST be true.
+    # - In local dev (http://localhost) a Secure cookie will be dropped by the browser,
+    #   which breaks refresh-token persistence and causes "logout on refresh".
+    _cookie_secure_raw: str = os.getenv("COOKIE_SECURE", "").strip().lower()
+
+    @property
+    def cookie_secure(self) -> bool:
+        if self._cookie_secure_raw in ("true", "1", "yes", "on"):
+            return True
+        if self._cookie_secure_raw in ("false", "0", "no", "off"):
+            return False
+        # Not explicitly set → infer from frontend_url scheme
+        return self.frontend_url.strip().lower().startswith("https://")
 
     # Auth config (v3.0)
     auth_config_path: str = os.getenv(

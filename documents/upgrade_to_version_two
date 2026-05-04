@@ -1,0 +1,170 @@
+# Auth Usermanagement Backport Upgrade Plan
+
+Date: 2026-05-04  
+Status: Proposed  
+Goal: Backport improvements from [auth_usermanagement](auth_usermanagement) into [backend/app/auth_usermanagement](backend/app/auth_usermanagement), where backend/app is the original source.
+
+---
+
+## 1. Source of Truth for This Upgrade
+
+- Original module (target to upgrade): [backend/app/auth_usermanagement](backend/app/auth_usermanagement)
+- Newer evolved module (source of changes): [auth_usermanagement](auth_usermanagement)
+
+---
+
+## 2. High-Level Summary of What to Backport
+
+1. Account self-service APIs added in auth routes.
+2. New account/auth-type schemas and exports.
+3. User model fields for signup attribution and language.
+4. Richer user service logic for account lifecycle operations.
+5. Expanded Cognito admin helper surface.
+6. Safer cookie secure behavior for local vs production environments.
+
+---
+
+## 3. Required File Changes
+
+### 3.1 Auth API endpoints
+
+Upgrade [backend/app/auth_usermanagement/api/auth_routes.py](backend/app/auth_usermanagement/api/auth_routes.py) using [auth_usermanagement/api/auth_routes.py](auth_usermanagement/api/auth_routes.py) as source.
+
+Backport these endpoint capabilities:
+- GET /me/auth-type
+- POST /account/set-password
+- POST /account/disconnect-sso
+- POST /account/change-email
+- POST /account/confirm-email-change
+- DELETE /account
+- PATCH /me
+- Enhanced POST /sync body support for signup_module and language
+
+Also backport helpers and request models used by those endpoints:
+- SyncUserBody
+- UpdateProfileRequest
+- signup module allowlist validation
+- language normalization/detection logic
+
+### 3.2 Schemas
+
+Add missing files to backend original:
+- [backend/app/auth_usermanagement/schemas/account.py](backend/app/auth_usermanagement/schemas/account.py) (from [auth_usermanagement/schemas/account.py](auth_usermanagement/schemas/account.py))
+- [backend/app/auth_usermanagement/schemas/auth_type.py](backend/app/auth_usermanagement/schemas/auth_type.py) (from [auth_usermanagement/schemas/auth_type.py](auth_usermanagement/schemas/auth_type.py))
+
+Update schema exports in:
+- [backend/app/auth_usermanagement/schemas/__init__.py](backend/app/auth_usermanagement/schemas/__init__.py)
+
+### 3.3 User model
+
+Backport new columns in:
+- [backend/app/auth_usermanagement/models/user.py](backend/app/auth_usermanagement/models/user.py)
+
+Fields to add:
+- signup_module
+- language with default en-US
+
+Create Alembic migration in backend for the users table schema change.
+
+### 3.4 User service
+
+Upgrade:
+- [backend/app/auth_usermanagement/services/user_service.py](backend/app/auth_usermanagement/services/user_service.py)
+
+Backport these capabilities from [auth_usermanagement/services/user_service.py](auth_usermanagement/services/user_service.py):
+- sync_user_from_cognito enhancements (signup_module, language, default_language_if_new)
+- update_user_profile
+- get_auth_type_from_cognito
+- set_password_for_user
+- disconnect_sso_for_user
+- initiate_email_change_for_user
+- confirm_email_change_for_user
+- hard_delete_my_account
+- robust Cognito username candidate strategy for signout/delete flows
+
+### 3.5 Cognito admin service
+
+Upgrade:
+- [backend/app/auth_usermanagement/services/cognito_admin_service.py](backend/app/auth_usermanagement/services/cognito_admin_service.py)
+
+Backport missing helper operations from [auth_usermanagement/services/cognito_admin_service.py](auth_usermanagement/services/cognito_admin_service.py):
+- cached Cognito client reuse
+- list_users_by_email
+- admin_set_user_password
+- admin_disable_provider_for_user
+- admin_delete_user_by_username
+- update_user_attributes
+- verify_user_attribute
+- async wrappers for new methods
+
+### 3.6 Config behavior
+
+Upgrade:
+- [backend/app/auth_usermanagement/config.py](backend/app/auth_usermanagement/config.py)
+
+Backport cookie security behavior from [auth_usermanagement/config.py](auth_usermanagement/config.py):
+- parse explicit true/false variants
+- if unset, infer from frontend URL scheme
+
+---
+
+## 4. Host Boundary Guardrails to Preserve
+
+Must remain true after backport:
+1. DB runtime remains host-owned via [backend/app/auth_usermanagement/database.py](backend/app/auth_usermanagement/database.py).
+2. No new create_engine/sessionmaker/declarative_base in reusable module.
+3. Depends(get_db) continues to resolve host-owned get_db path.
+4. Middleware must not create independent DB sessions.
+
+---
+
+## 5. Migration and Rollout Order
+
+1. Backport schemas and service methods first.
+2. Backport auth routes to use new methods.
+3. Add model fields and Alembic migration.
+4. Backport config cookie behavior.
+5. Run tests.
+6. Deploy to non-prod and run auth regression checks.
+7. Promote to production.
+
+---
+
+## 6. Verification Checklist
+
+Run at minimum:
+- pytest -q tests
+
+When touching Cognito/auth code:
+- RUN_COGNITO_TESTS=1
+
+When touching tenant middleware/dependencies/scoped query logic:
+- RUN_POSTGRES_RLS_TESTS=1 with PostgreSQL DATABASE_URL
+
+Functional checks:
+1. Sync endpoint still works for existing users.
+2. New users receive expected language behavior.
+3. Account set password flow works.
+4. SSO disconnect flow works for eligible users.
+5. Email change initiate and confirm both work.
+6. Account delete path removes user consistently from Cognito and DB.
+7. Refresh token cookie behavior works in local HTTP and production HTTPS.
+
+---
+
+## 7. Risks and Mitigations
+
+1. Risk: schema mismatch if migration not applied.
+Mitigation: deploy migration before app code or use gated rollout.
+
+2. Risk: Cognito username mismatch in admin calls.
+Mitigation: use candidate strategy (email and cognito_sub) already present in source module.
+
+3. Risk: behavior drift between two module copies in future.
+Mitigation: define one canonical source path and stop dual-maintenance.
+
+---
+
+## 8. Final Recommendation
+
+After this backport, pick one canonical module location and enforce one-way sync to avoid repeated divergence.

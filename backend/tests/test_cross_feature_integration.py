@@ -199,7 +199,7 @@ class TestSpaceInvitationFlow:
 
 class TestSuspendedUserBehavior:
     @pytest.mark.asyncio
-    @patch("app.auth_usermanagement.services.user_service._cognito_global_sign_out")
+    @patch("app.auth_usermanagement.services.user_service._try_cognito_global_sign_out")
     async def test_suspend_then_unsuspend_user(self, mock_signout, dual_session):
         sync_db, async_db = dual_session
         user = User(cognito_sub="susp-sub", email="susp@test.com", name="Susp")
@@ -215,7 +215,7 @@ class TestSuspendedUserBehavior:
         assert unsuspended.is_active is True
 
     @pytest.mark.asyncio
-    @patch("app.auth_usermanagement.services.user_service._cognito_global_sign_out")
+    @patch("app.auth_usermanagement.services.user_service._try_cognito_global_sign_out")
     async def test_suspend_user_not_found(self, mock_signout, dual_session):
         sync_db, async_db = dual_session
         with pytest.raises(ValueError, match="not found"):

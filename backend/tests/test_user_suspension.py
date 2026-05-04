@@ -174,6 +174,6 @@ async def test_suspend_user_calls_cognito_global_sign_out(dual_session, monkeypa
 
     assert len(calls) == 1
     assert calls[0]["UserPoolId"] == "eu-west-1_TestPool"
-    assert calls[0]["Username"] == "sign-out-sub"
+    assert calls[0]["Username"] == "signout@example.com"
 
     get_settings.cache_clear()

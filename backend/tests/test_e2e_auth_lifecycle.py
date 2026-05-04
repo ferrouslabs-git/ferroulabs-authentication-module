@@ -276,7 +276,7 @@ class TestSessionSecurityLifecycle:
         assert len(all_sessions) == 1
 
     @pytest.mark.asyncio
-    @patch("app.auth_usermanagement.services.user_service._cognito_global_sign_out")
+    @patch("app.auth_usermanagement.services.user_service._try_cognito_global_sign_out")
     async def test_suspend_user_invalidates_sessions_conceptually(self, mock_signout, dual_session):
         """Suspending a user should trigger Cognito global sign-out."""
         sync_db, async_db = dual_session
@@ -287,7 +287,7 @@ class TestSessionSecurityLifecycle:
         await create_user_session(async_db, user.id, "active-token")
 
         await suspend_user(user.id, async_db)
-        mock_signout.assert_called_once_with("susp-sess")
+        mock_signout.assert_called_once_with("susp-sess@test.com")
 
         await async_db.commit()
         sync_db.expire_all()
